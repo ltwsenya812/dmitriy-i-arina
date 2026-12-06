@@ -822,7 +822,7 @@ html.anim .scene:not(.vis) .candy{animation-play-state:running!important} /* let
   var form=document.getElementById('f');
   // Ответы гостей уходят в Google Таблицу (см. README.md → «Подсчёт гостей»).
   // Вставьте сюда адрес веб-приложения Google Apps Script:
-  var RSVP_URL='https://script.google.com/macros/s/AKfycbwtL9fsU7hmXIhVjiQLiXAva7XsAHQ3I4JWoD9Me131V38aB3gdANHEFDirWFzqAviAOA/exec';
+  var RSVP_URL='https://script.google.com/macros/s/AKfycbwKsZYeq0uNRNsXXQORx4JzBtRyeJNoBJHqsguOkWcHNPKKiqAEDhTonIyvNMRcFPvd/exec';
   var err=document.getElementById('rsvpErr'),sendBtn=form.querySelector('.btn');
   form.addEventListener('submit',function(e){e.preventDefault();var nm=document.getElementById('nm');
     if(!nm.value.trim()){nm.focus();nm.setAttribute('aria-invalid','true');nm.placeholder='Пожалуйста, укажите имя';return;}
@@ -831,11 +831,15 @@ html.anim .scene:not(.vis) .candy{animation-play-state:running!important} /* let
     function done(){var b=sendBtn.getBoundingClientRect();dust(b.left+b.width/2,b.top,90,6);chime();
       try{localStorage.setItem('rsvp-sent','1')}catch(x){}
       form.hidden=true;document.getElementById('thanks').hidden=false;}
-    if(!RSVP_URL){console.warn('RSVP_URL не задан: ответ никуда не отправлен');done();return;}
+    if(!RSVP_URL){err.hidden=false;return;}
     err.hidden=true;sendBtn.disabled=true;sendBtn.textContent='Отправляем…';
-    fetch(RSVP_URL,{method:'POST',mode:'no-cors',body:new URLSearchParams({name:nm.value.trim(),attend:attend,drinks:drinks})})
-      .then(done)
-      .catch(function(){err.hidden=false;sendBtn.disabled=false;sendBtn.textContent='Отправить ответ';});
+    var controller=new AbortController();
+    var timer=setTimeout(function(){controller.abort()},30000);
+    fetch(RSVP_URL,{method:'POST',credentials:'omit',signal:controller.signal,body:new URLSearchParams({action:'submit_rsvp',name:nm.value.trim(),attend:attend,drinks:drinks})})
+      .then(function(r){if(!r.ok)throw new Error('network');return r.json()})
+      .then(function(result){if(!result||result.ok!==true)throw new Error('not_saved');done()})
+      .catch(function(){err.hidden=false;sendBtn.disabled=false;sendBtn.textContent='Отправить ответ';})
+      .finally(function(){clearTimeout(timer)});
   });
 })();
 </script>
