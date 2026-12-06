@@ -77,7 +77,9 @@ function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Open Apps Script from the target spreadsheet');
   PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
-  answersSheet(ss);
+  var answers = answersSheet(ss);
+  answers.setColumnWidth(1, 220); answers.setColumnWidth(2, 300);
+  answers.setColumnWidth(3, 90); answers.setColumnWidth(4, 420);
   summarySheet(ss);
 }
 
@@ -105,6 +107,7 @@ function summarySheet(ss) {
   if (ss.getSheetByName(SUMMARY)) return;
   var sh = ss.insertSheet(SUMMARY);
   var a = "'" + ANSWERS + "'!";
+  var russianLocale = ss.getSpreadsheetLocale().slice(0, 2) === 'ru';
   sh.getRange('A1:B9').setValues([
     ['Придут', '=COUNTIF(' + a + 'C2:C,"Да")'],
     ['Не смогут', '=COUNTIF(' + a + 'C2:C,"Нет")'],
@@ -114,7 +117,12 @@ function summarySheet(ss) {
     ['Шампанское', '=COUNTIFS(' + a + 'C2:C,"Да",' + a + 'D2:D,"*Шампанское*")'],
     ['Крепкие напитки', '=COUNTIFS(' + a + 'C2:C,"Да",' + a + 'D2:D,"*Крепкие*")'],
     ['Без алкоголя', '=COUNTIFS(' + a + 'C2:C,"Да",' + a + 'D2:D,"*Без алкоголя*")']
-  ]);
+  ].map(function(row) {
+    return row.map(function(value) {
+      return russianLocale && typeof value === 'string' && value.charAt(0) === '='
+        ? value.replace(/,/g, ';') : value;
+    });
+  }));
   sh.setColumnWidth(1, 300);
 }
 
