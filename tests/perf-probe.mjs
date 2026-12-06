@@ -18,7 +18,7 @@ const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();
-await page.route(/supabase\.co/, r => r.fulfill({ status: 200, body: '{"ok":true}' }));
+await page.route(/script\.google\.com\/macros\//, r => r.fulfill({ status: 200, body: '{"ok":true}' }));
 await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
 const cdp = await ctx.newCDPSession(page);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: +(process.env.RATE || 4) });
