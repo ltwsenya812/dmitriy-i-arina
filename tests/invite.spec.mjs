@@ -1,14 +1,15 @@
 import { test, expect } from '@playwright/test';
 
-// Базу Supabase в тестах подменяем: настоящие ответы гостей не трогаем.
+// Google Apps Script в тестах подменяем: настоящие ответы гостей не трогаем.
 async function setup(page, { rsvp = 'ok' } = {}) {
   const errors = [];
   const sent = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await page.route(/supabase\.co\/rest\/v1\/rpc\/submit_rsvp/, async r => {
+  await page.route(/script\.google\.com\/macros\/s\/[^/]+\/exec/, async r => {
     sent.push(new URLSearchParams(r.request().postData() || ''));
     if (rsvp === 'fail') return r.abort('failed');
+    if (rsvp === 'reject') return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"error":"storage_error"}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
   });
   return { errors, sent };
@@ -138,6 +139,19 @@ test.describe('Приглашение', () => {
     await expect(page.locator('#thanks')).toBeHidden();
   });
 
+  test('анкета: ошибка сохранения в таблице не показывает спасибо', async ({ page }) => {
+    await setup(page, { rsvp: 'reject' });
+    await page.goto('/');
+    await openEnvelope(page);
+    await scrollToEl(page, '#rsvp');
+    await page.fill('#nm', 'Тест ошибки сохранения');
+    await page.click('#f .btn');
+    await expect(page.locator('#rsvpErr')).toBeVisible();
+    await expect(page.locator('#thanks')).toBeHidden();
+    await expect(page.locator('#nm')).toHaveValue('Тест ошибки сохранения');
+    await expect(page.locator('#f .btn')).toBeEnabled();
+  });
+
   test('обратный отсчёт идёт', async ({ page }) => {
     await setup(page);
     await page.goto('/');
@@ -177,18 +191,18 @@ test.describe('Приглашение', () => {
 
 test.describe('Админ-страница', () => {
   const rows = [
-    { id: 1, name: 'Анна Петрова', attend: true, drinks: 'Вино, Шампанское', updated_at: '2026-11-09T10:12:00Z' },
-    { id: 2, name: 'Ольга Смирнова', attend: false, drinks: '', updated_at: '2026-11-08T18:05:00Z' },
-    { id: 3, name: 'Михаил Кузнецов', attend: true, drinks: 'Без алкоголя', updated_at: '2026-11-08T15:22:00Z' },
+    { id: 'guest-1', name: 'Анна Петрова', attend: true, drinks: 'Вино, Шампанское', updated_at: '2026-11-09T10:12:00Z' },
+    { id: 'guest-2', name: 'Ольга Смирнова', attend: false, drinks: '', updated_at: '2026-11-08T18:05:00Z' },
+    { id: 'guest-3', name: 'Михаил Кузнецов', attend: true, drinks: 'Без алкоголя', updated_at: '2026-11-08T15:22:00Z' },
   ];
   async function mockAdmin(page) {
     const deleted = [];
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-    await page.route(/supabase\.co\/rest\/v1\/rpc\/admin_/, async r => {
-      const body = JSON.parse(r.request().postData() || '{}');
-      if (body.pass !== 'тест') return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"wrong password"}' });
-      if (r.request().url().includes('admin_delete')) { deleted.push(body.rid); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows.filter(x => !deleted.includes(x.id))) });
+    await page.route(/script\.google\.com\/macros\/s\/[^/]+\/exec/, async r => {
+      const body = Object.fromEntries(new URLSearchParams(r.request().postData() || ''));
+      if (body.pass !== 'тест') return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"error":"wrong_password"}' });
+      if (body.action === 'admin_delete') { deleted.push(body.rid); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok:true, rows:rows.filter(x => !deleted.includes(x.id))}) });
     });
     return deleted;
   }
@@ -223,6 +237,6 @@ test.describe('Админ-страница', () => {
     await expect(del).toHaveText('Удалить?');
     await del.click();
     await expect(page.locator('.row')).toHaveCount(2);
-    expect(deleted).toEqual([2]);
+    expect(deleted).toEqual(['guest-2']);
   });
 });

@@ -19,7 +19,7 @@ test.describe('Плавность', () => {
   test('замок в простое и прокрутка до конца без подвисаний', async ({ page, context }) => {
     test.setTimeout(120_000);
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-    await page.route(/supabase\.co/, r => r.fulfill({ status: 200, body: '{"ok":true}' }));
+    await page.route(/script\.google\.com\/macros\//, r => r.fulfill({ status: 200, body: '{"ok":true}' }));
     await page.addInitScript(() => {
       window.__f = []; window.__lt = 0; let last = performance.now();
       const tick = t => { window.__f.push(t - last); last = t; requestAnimationFrame(tick); };
