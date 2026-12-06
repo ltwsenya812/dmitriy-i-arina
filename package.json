@@ -3,8 +3,9 @@
   "private": true,
   "description": "Свадебное приглашение Дмитрия и Арины",
   "scripts": {
-    "test": "playwright test",
-    "perf": "node tests/perf-probe.mjs"
+    "test": "node --test tests/*.unit.mjs && playwright test",
+    "perf": "node tests/perf-probe.mjs",
+    "test:unit": "node --test tests/*.unit.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

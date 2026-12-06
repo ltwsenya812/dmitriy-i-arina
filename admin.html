@@ -128,13 +128,19 @@ input[type=password],input[type=search]{font:inherit;width:100%;padding:11px 13p
     return fetch('index.html',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
       var m=t.match(/var RSVP_URL='([^']*)'/);
       if(!m||!m[1])throw new Error('cfg');
-      var u=new URL(m[1]);api={base:u.origin,key:u.searchParams.get('apikey')};
+      api=m[1];
     });
   }
   function rpc(fn,body){
-    return fetch(api.base+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':api.key,'Authorization':'Bearer '+api.key,'Content-Type':'application/json'},body:JSON.stringify(body)})
-      .then(function(r){return r.json().then(function(j){if(!r.ok){var e=new Error(j&&j.message||'error');e.status=r.status;throw e}return j})});
+    var controller=new AbortController();
+    var timer=setTimeout(function(){controller.abort()},30000);
+    body.action=fn;
+    return fetch(api,{method:'POST',credentials:'omit',signal:controller.signal,body:new URLSearchParams(body)})
+      .then(function(r){if(!r.ok)throw new Error('network');return r.json()})
+      .then(function(j){if(!j||j.ok!==true)throw new Error(j&&j.error||'invalid_response');return j})
+      .finally(function(){clearTimeout(timer)});
   }
+
   function fmt(d){d=new Date(d);return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
@@ -146,13 +152,13 @@ input[type=password],input[type=search]{font:inherit;width:100%;padding:11px 13p
     var q=$('q').value.trim().toLowerCase().replace(/ё/g,'е');
     var list=rows.filter(function(r){return (filter==='all'||(filter==='yes')===r.attend)&&(!q||r.name.toLowerCase().replace(/ё/g,'е').indexOf(q)>-1)});
     $('list').innerHTML=list.length?list.map(function(r){
-      return '<div class="row"><div class="nm">'+esc(r.name)+'</div><span class="pill '+(r.attend?'yes">Придёт':'no">Не сможет')+'</span><div class="dr">'+(esc(r.drinks)||'—')+'</div><div class="tm">'+fmt(r.updated_at)+'</div><button class="del" type="button" data-id="'+r.id+'" aria-label="Удалить ответ '+esc(r.name)+'">×</button></div>'}).join('')
+      return '<div class="row"><div class="nm">'+esc(r.name)+'</div><span class="pill '+(r.attend?'yes">Придёт':'no">Не сможет')+'</span><div class="dr">'+(esc(r.drinks)||'—')+'</div><div class="tm">'+fmt(r.updated_at)+'</div><button class="del" type="button" data-id="'+esc(r.id)+'" aria-label="Удалить ответ '+esc(r.name)+'">×</button></div>'}).join('')
       :'<div class="empty">'+(rows.length?'Никого не нашлось':'Пока никто не ответил. Как только гость заполнит анкету, он появится здесь.')+'</div>';
     $('shown').textContent=list.length===rows.length?'':'Показано '+list.length+' из '+rows.length;
     $('updated').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   }
   function load(){
-    return rpc('admin_rsvps',{pass:pass}).then(function(d){rows=d;render()});
+    return rpc('admin_rsvps',{pass:pass}).then(function(d){if(!Array.isArray(d.rows))throw new Error('invalid_response');rows=d.rows;render()});
   }
   function showApp(){$('login').hidden=true;$('app').hidden=false}
   function login(p){
@@ -160,23 +166,23 @@ input[type=password],input[type=search]{font:inherit;width:100%;padding:11px 13p
     return load().then(function(){try{sessionStorage.setItem('adm',p)}catch(e){}showApp()}).catch(function(e){
       try{sessionStorage.removeItem('adm')}catch(x){}
       $('login').hidden=false;$('app').hidden=true;
-      $('lerr').textContent=e.status===400||/password/i.test(e.message)?'Неверный пароль':'Не удалось связаться с базой. Попробуйте ещё раз.';
+      $('lerr').textContent=e.message==='wrong_password'?'Неверный пароль':'Не удалось загрузить ответы из таблицы. Попробуйте ещё раз.';
     });
   }
 
   $('lf').addEventListener('submit',function(e){e.preventDefault();var b=e.target.querySelector('button');b.disabled=true;
-    (api?Promise.resolve():loadConfig()).then(function(){return login($('pw').value)}).catch(function(){$('lerr').textContent='Анкета ещё не подключена к базе: в index.html пустой RSVP_URL.'}).then(function(){b.disabled=false})});
-  $('refresh').addEventListener('click',function(){load().catch(function(){})});
-  $('logout').addEventListener('click',function(){try{sessionStorage.removeItem('adm')}catch(e){}pass='';rows=[];$('pw').value='';$('app').hidden=true;$('login').hidden=false});
+    (api?Promise.resolve():loadConfig()).then(function(){return login($('pw').value)}).catch(function(){$('lerr').textContent='Анкета ещё не подключена к таблице: в index.html пустой RSVP_URL.'}).then(function(){b.disabled=false})});
+  $('refresh').addEventListener('click',function(){load().catch(function(){alert('Не удалось обновить ответы. Попробуйте ещё раз.')})});
+  $('logout').addEventListener('click',function(){try{sessionStorage.removeItem('adm')}catch(e){}pass='';rows=[];$('list').textContent='';$('pw').value='';$('app').hidden=true;$('login').hidden=false});
   $('q').addEventListener('input',render);
   document.querySelector('.seg').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;filter=b.dataset.f;
     [].forEach.call(this.children,function(x){x.setAttribute('aria-pressed',x===b)});render()});
   $('list').addEventListener('click',function(e){var b=e.target.closest('.del');if(!b)return;
     if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Удалить?';setTimeout(function(){if(b.isConnected){b.classList.remove('arm');b.textContent='×'}},3000);return}
-    rpc('admin_delete',{pass:pass,rid:+b.dataset.id}).then(load).catch(function(){alert('Не удалось удалить')})});
+    rpc('admin_delete',{pass:pass,rid:b.dataset.id}).then(load).catch(function(){alert('Не удалось удалить')})});
   $('csv').addEventListener('click',function(){
     var lines=[['Имя','Придёт','Напитки','Когда ответил']].concat(rows.map(function(r){return [r.name,r.attend?'Да':'Нет',r.drinks||'',fmt(r.updated_at)]}));
-    var csv='﻿'+lines.map(function(l){return l.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
+    var csv='﻿'+lines.map(function(l){return l.map(function(v){return '"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='gosti.csv';a.click();});
   setInterval(function(){if(pass&&!document.hidden)load().catch(function(){})},60000);
 
