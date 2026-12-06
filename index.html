@@ -818,11 +818,11 @@ html.anim .scene:not(.vis) .candy{animation-play-state:running!important} /* let
     setv('cd',''+Math.floor(s/86400));setv('ch',pad(Math.floor(s%86400/3600)));setv('cm',pad(Math.floor(s%3600/60)));setv('csec',pad(s%60));}
   tick();setInterval(tick,1000);
 
-  /* ---------- RSVP (demo) ---------- */
+  /* ---------- RSVP ---------- */
   var form=document.getElementById('f');
   // Ответы гостей уходят в Google Таблицу (см. README.md → «Подсчёт гостей»).
   // Вставьте сюда адрес веб-приложения Google Apps Script:
-  var RSVP_URL='https://ejyhzbzyiwwxozvtzeif.supabase.co/rest/v1/rpc/submit_rsvp?apikey=sb_publishable_gHMRxEshb3Gxfm0dFKY1ng_Ud9IHjwH';
+  var RSVP_URL='https://script.google.com/macros/s/AKfycbwtL9fsU7hmXIhVjiQLiXAva7XsAHQ3I4JWoD9Me131V38aB3gdANHEFDirWFzqAviAOA/exec';
   var err=document.getElementById('rsvpErr'),sendBtn=form.querySelector('.btn');
   form.addEventListener('submit',function(e){e.preventDefault();var nm=document.getElementById('nm');
     if(!nm.value.trim()){nm.focus();nm.setAttribute('aria-invalid','true');nm.placeholder='Пожалуйста, укажите имя';return;}
